@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions, User } from '../../common/decorators/permissions.js';
 import type { CurrentUser } from '../../common/types.js';
 import { StudentsService } from './students.service.js';
 import { PageDto, StudentAccessDto, StudentProfileDto, StudentReasonDto, StudentStatusDto } from './students.dto.js';
 import { AdminRecordsController } from './admin-records.controller.js';
 
-@ApiTags('Super Admin students') @ApiCookieAuth('access_token')
+@ApiTags('Super Admin students') @ApiBearerAuth()
 @Permissions('users:manage', 'roles:manage')
 @Controller('admin')
 export class StudentsController {

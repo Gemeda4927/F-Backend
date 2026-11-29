@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
@@ -45,7 +44,6 @@ describe.runIf(enabled)('PostgreSQL security integration', () => {
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-01234567890123456789';
     process.env.FRONTEND_URL = origin;
     process.env.BACKEND_URL = 'http://localhost:5000';
-    process.env.COOKIE_SECURE = 'false';
     process.env.CHAPA_MODE = 'test';
     const gateway = {
       refund: vi.fn(async () => {
@@ -86,7 +84,6 @@ describe.runIf(enabled)('PostgreSQL security integration', () => {
       })
       .compile();
     app = module.createNestApplication({ rawBody: true });
-    app.use(cookieParser());
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(
       new ValidationPipe({

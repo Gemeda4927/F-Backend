@@ -5,7 +5,6 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
 import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import {
   getConfiguration,
@@ -22,8 +21,7 @@ async function bootstrap() {
   });
   app.useBodyParser('json', { limit: '3mb' });
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  app.use(cookieParser());
-  app.enableCors({ origin: config.corsOrigins, credentials: true });
+  app.enableCors({ origin: config.corsOrigins });
   app.setGlobalPrefix('api/v1', {
     exclude: [
       { path: '/', method: RequestMethod.GET },
@@ -42,7 +40,7 @@ async function bootstrap() {
   const swagger = new DocumentBuilder()
     .setTitle('Freshman Learning API')
     .setVersion('1.0')
-    .addCookieAuth('access_token')
+    .addBearerAuth()
     .build();
   SwaggerModule.setup(
     'api/docs',

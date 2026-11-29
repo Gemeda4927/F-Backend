@@ -9,7 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response, CookieOptions } from 'express';
+import type { Response } from 'express';
 import { Public, User } from '../../common/decorators/permissions.js';
 import type { AuthRequest, CurrentUser } from '../../common/types.js';
 import { AuthService } from './auth.service.js';
@@ -19,50 +19,23 @@ import {
   ProfileDto,
   RegisterDto,
   ResetDto,
+  RefreshDto,
   ValidateResetDto,
 } from './auth.dto.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly service: AuthService) {}
-  private cookieOptions(): CookieOptions {
-    return {
-      httpOnly: true,
-      secure: process.env.COOKIE_SECURE === 'true',
-      sameSite: process.env.COOKIE_SAME_SITE === 'none' ? 'none' : 'lax',
-      path: '/api/v1',
-    };
-  }
-  private issue(
-    res: Response,
-    result: { access: string; refresh: string; user: unknown },
-  ) {
-    const options = this.cookieOptions();
-    res.cookie('access_token', result.access, {
-      ...options,
-      maxAge: 15 * 60 * 1000,
-    });
-    res.cookie('refresh_token', result.refresh, {
-      ...options,
-      maxAge: 30 * 86400000,
-    });
-    res.clearCookie('device_token', options);
-    return result.user;
-  }
   @Public()
   @Post('register')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async register(
     @Body() dto: RegisterDto,
     @Req() req: AuthRequest,
-    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.issue(
-      res,
-      await this.service.register(
+    return this.service.register(
         dto,
         req.headers['user-agent'] ?? '',
-      ),
     );
   }
   @Public()
@@ -72,75 +45,47 @@ export class AuthController {
   async login(
     @Body() dto: LoginDto,
     @Req() req: AuthRequest,
-    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.issue(
-      res,
-      await this.service.login(
+    return this.service.login(
         dto,
         req.headers['user-agent'] ?? '',
-      ),
     );
   }
   @Public()
   @Post('refresh')
   @HttpCode(200)
-  async refresh(
-    @Req() req: AuthRequest,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    return this.issue(
-      res,
-      await this.service.refresh(
-        req.cookies?.refresh_token,
-      ),
-    );
+  async refresh(@Body() dto: RefreshDto) {
+    return this.service.refresh(dto.refreshToken);
   }
   @Public()
   @Get('google/start')
   googleStart(@Res() res: Response) {
     const result = this.service.googleStart();
-    this.googleCookies(res, result.state, result.nonce, result.intent);
     return res.redirect(result.url);
   }
   @Get('google/link/start')
   googleLinkStart(@User() user: CurrentUser, @Res() res: Response) {
     const result = this.service.googleStart(user.id);
-    this.googleCookies(res, result.state, result.nonce, result.intent);
-    return res.redirect(result.url);
+    return { url: result.url };
   }
   @Public()
   @Get('google/callback')
   async googleCallback(@Req() req: AuthRequest, @Res() res: Response) {
-    const clear = { path: '/api/v1' };
-    const state = req.cookies?.google_oauth_state;
-    const nonce = req.cookies?.google_oauth_nonce;
-    const intent = req.cookies?.google_oauth_intent;
-    res.clearCookie('google_oauth_state', clear);
-    res.clearCookie('google_oauth_nonce', clear);
-    res.clearCookie('google_oauth_intent', clear);
     try {
-      const currentUserId =
-        intent === 'link'
-          ? await this.service.currentGoogleLinkUser(
-              req.cookies?.access_token,
-            )
-          : undefined;
       const result = await this.service.googleCallback(
         req.query.code as string | undefined,
         req.query.state as string | undefined,
-        state,
-        nonce,
-        intent,
+        undefined,
+        undefined,
+        undefined,
         req.headers['user-agent'] ?? '',
-        currentUserId,
+        undefined,
       );
       if ('linked' in result)
         return res.redirect(
           `${process.env.FRONTEND_URL}/profile?google_linked=1`,
         );
-      this.issue(res, result);
-      return res.redirect(`${process.env.FRONTEND_URL}/google/callback`);
+      return res.redirect(`${process.env.FRONTEND_URL}/google/callback#access=${encodeURIComponent(result.access)}&refresh=${encodeURIComponent(result.refresh)}`);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Google sign-in failed';
@@ -153,12 +98,8 @@ export class AuthController {
   @HttpCode(200)
   async logout(
     @User() user: CurrentUser,
-    @Res({ passthrough: true }) res: Response,
   ) {
     await this.service.logout(user);
-    res.clearCookie('access_token', this.cookieOptions());
-    res.clearCookie('refresh_token', this.cookieOptions());
-    res.clearCookie('device_token', this.cookieOptions());
     return { message: 'Signed out' };
   }
   @Get('me') me(@User() user: CurrentUser) {
@@ -183,16 +124,5 @@ export class AuthController {
   @Get('reset-password/validate')
   validateReset(@Query() dto: ValidateResetDto) {
     return this.service.validateReset(dto.token);
-  }
-  private googleCookies(
-    res: Response,
-    state: string,
-    nonce: string,
-    intent: string,
-  ) {
-    const options = { ...this.cookieOptions(), maxAge: 10 * 60 * 1000 };
-    res.cookie('google_oauth_state', state, options);
-    res.cookie('google_oauth_nonce', nonce, options);
-    res.cookie('google_oauth_intent', intent, options);
   }
 }

@@ -135,15 +135,15 @@ a user concurrency counter through Prisma to serialize competing requests.
 The original partial unique index enforcing one active student device is modeled
 with Prisma 7's partialIndexes feature; it is generated for fresh databases too.
 
-Access cookies expire in 15 minutes. Refresh tokens rotate and are stored hashed,
+Access JWTs expire in 15 minutes. Refresh tokens rotate and are stored hashed,
 with an absolute 30-day session lifetime. Replayed refresh tokens revoke sessions.
-Every protected request validates the database session, device cookie, active
-account and role's stored permission links. Tokens are HTTP-only and are not
-returned to browser JavaScript.
+Every protected request validates the bearer token, active account and role's
+stored permission links. Refresh credentials are held by the client only for
+renewal; no application cookie is created or required.
 
 Logout retains device registration. Audited admin resets and one-time email
 recovery revoke old sessions/devices without removing purchases.
-Cookie mutations require an allowed frontend Origin and auth routes are rate limited.
+Bearer-token mutations require an allowed frontend Origin and auth routes are rate limited.
 
 Course access requires both active enrollment and active CourseEntitlement.
 Paid enrollment also requires its matching successful payment. Instructors
@@ -185,9 +185,7 @@ No real charge, refund or email is sent by automated tests.
 | GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI | Optional Google OpenID Connect credentials and exact backend callback URL |
 | CORS_ORIGINS | Comma-separated exact allowed browser origins |
 | JWT_ACCESS_SECRET / JWT_REFRESH_SECRET | Different random secrets, at least 32 characters each |
-| COOKIE_SECURE | true for HTTPS; false only locally |
-| COOKIE_SAME_SITE | lax normally; none requires secure HTTPS cookies |
-| APP_ENV | development locally; production enforces HTTPS, secure cookies and live Chapa mode |
+| APP_ENV | development locally; production enforces HTTPS and live Chapa mode |
 | CHAPA_MODE / CHAPA_SECRET_KEY / CHAPA_WEBHOOK_SECRET | Provider mode and private credentials |
 | SMTP_HOST / SMTP_PORT / SMTP_SECURE | Recovery mail transport; reset links expire after 15 minutes |
 | SMTP_USER / SMTP_PASSWORD / MAIL_FROM | Mail credentials and sender |
@@ -198,7 +196,7 @@ No real charge, refund or email is sent by automated tests.
 
 The existing .env has not been overwritten.
 Generate signing secrets using Node crypto; do not commit environment files.
-Prefer same-site HTTPS frontend/API domains; cross-site cookies depend on browser policy.
+Prefer HTTPS frontend/API origins and keep CORS restricted to the deployed frontend origins.
 
 ## API compatibility
 
@@ -342,7 +340,7 @@ Run `npm test` for grading/privacy units and `npm run test:postgres` for migrati
 
 Deploy migrations before the updated API, including `20261108150000_device_push_payment_mode`. This additive migration preserves existing devices and purchases; legacy payments have mode `unknown` and are excluded from live revenue until separately reconciled. Newly initialized payments record the configured mode and verification timestamp. Test mode is permitted in deployed environments; live mode requires `CHAPA_ALLOW_LIVE=true` and a matching live secret. Hosted Chapa v1 checkout uses only the backend secret; no public/encryption key is needed for this flow. Set the rotated test secret and webhook secret through hosting environment settings. Real sandbox checkout cannot be certified without merchant credentials.
 
-Web sign-in sends a random installation UUID stored in localStorage, separate from the HTTP-only device authorization secret. Existing cookies remain valid and bind an installation on the next updated sign-in/registration. IDs alone never authorize requests. The server guard remains mandatory. A serializable transaction locks the user row while registering the session; globally unique installation/token indexes prevent duplicate associations. Another account cannot bind the same active installation. An installation ownership conflict may require verified email recovery or audited administrator reset. This is a browser-installation policy, not hardware fingerprinting; there is no maximum number of student browsers. Signing in replaces sessions only for the same student installation; all-device administrative reset/recovery remains available.
+Web sign-in returns short-lived access and rotating refresh JWTs. Refresh credentials are hashed in the database, and replay, expiry, logout, account deactivation, or auth-version changes revoke renewal. IDs alone never authorize requests. The server guard remains mandatory, and role permissions are checked from the database on each protected request. There is no browser-device registration restriction; multiple valid browsers may sign in independently.
 
 Optional FCM: set Firebase public configuration and VAPID key in the frontend, and `FIREBASE_PUSH_ENABLED=true`, `FIREBASE_PROJECT_ID`, a service account (JSON or application-default credentials), and a 64-hex-character `PUSH_TOKEN_ENCRYPTION_KEY` in the backend. Never put service-account credentials in NEXT_PUBLIC variables. Tokens use authenticated AES-256-GCM encryption at rest and are omitted from user/admin device responses. Students opt into push in Profile; already granted registrations refresh hourly while signed in. Unsupported/denied push does not remove learning access. The worker sends generic inbox reminders after rechecking current access and active sessions, uses leased claims and bounded retries, and removes invalid FCM tokens. Delivery is best effort and may duplicate on transient provider failures; the persistent inbox is authoritative. Events older than 24 hours are not pushed. Reset/recovery revokes device authorization and sessions; old devices stop receiving future deliveries. Existing inbox producers cover course updates, lessons, deadlines, grades, enrollment, and verified payment.
 
@@ -353,4 +351,4 @@ Device change requests reuse the audit ledger (`DEVICE_CHANGE_REQUESTED`) rather
 
 The project `.npmrc` explicitly includes development dependencies during installation, including when `NODE_ENV=production`. Nest CLI, TypeScript, type declarations and Prisma are required during the build. Production startup continues to run compiled JavaScript with `npm start`. Do not change NODE_ENV to development to work around missing build tools.
 
-Student sign-in no longer enforces a maximum number of registered browsers. MAX_ACTIVE_STUDENT_DEVICES is ignored. Password checks, active-account checks, session cookies, installation ownership checks, administrator revocation and verified recovery remain enforced. Administration reports registered_browser_limit as null (unlimited). Existing device and enrollment records are preserved.
+Student sign-in does not enforce a maximum number of registered browsers. Password checks, active-account checks, administrator revocation and verified recovery remain enforced. Existing device and enrollment records are preserved.

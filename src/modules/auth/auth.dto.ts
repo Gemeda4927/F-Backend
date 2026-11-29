@@ -8,6 +8,9 @@ export class LoginDto {
   @IsEmail() @MaxLength(254) email!: string;
   @IsString() @MinLength(1) @MaxLength(72) password!: string;
 }
+export class RefreshDto {
+  @IsString() @MinLength(20) @MaxLength(500) refreshToken!: string;
+}
 export class RegisterDto extends LoginDto {
   @MinLength(12) declare password: string;
   @IsString() @MinLength(2) @MaxLength(100) name!: string;

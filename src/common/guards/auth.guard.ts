@@ -27,27 +27,19 @@ export class AuthGuard implements CanActivate {
       return true;
     let grants: string[] = [];
     try {
+      const header = req.headers.authorization;
+      const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
       const payload = jwt.verify(
-        req.cookies?.access_token,
+        token ?? '',
         process.env.JWT_ACCESS_SECRET!,
         { algorithms: ['HS256'], issuer: 'freshman', audience: 'freshman-web' },
       ) as jwt.JwtPayload;
-      const session = await this.db.authSession.findFirst({
-        where: {
-          id: payload.sid,
-          user_id: payload.sub,
-          revoked_at: null,
-          expires_at: { gt: new Date() },
-          user: { active: true },
-        },
-        include: {
-          user: {
-            include: { roleDefinition: { include: { permissions: true } } },
-          },
-        },
+      const user = await this.db.user.findUnique({
+        where: { id: payload.sub },
+        include: { roleDefinition: { include: { permissions: true } } },
       });
-      if (!session) throw Error('Session revoked');
-      const user = session.user;
+      if (!user || !user.active || user.auth_version !== Number(payload.av))
+        throw Error('Access token revoked');
       if (!user.roleDefinition || user.roleDefinition.name !== user.role)
         throw Error('Role configuration missing');
       grants = user.roleDefinition.permissions.map((p) => p.permission_code);
@@ -57,7 +49,7 @@ export class AuthGuard implements CanActivate {
         name: user.name,
         email: user.email,
         role: user.roleDefinition.name as Role,
-        sessionId: session.id,
+        sessionId: String(payload.sid ?? ''),
       };
     } catch {
       throw new UnauthorizedException(

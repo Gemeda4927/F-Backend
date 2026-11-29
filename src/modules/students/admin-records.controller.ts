@@ -1,9 +1,9 @@
 import { BadRequestException, Controller, Get, Param, Query } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '../../common/decorators/permissions.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { PageDto } from './students.dto.js';
-@Controller('admin') @Permissions('roles:manage', 'users:manage') @ApiCookieAuth('access_token') @ApiTags('Super Admin records')
+@Controller('admin') @Permissions('roles:manage', 'users:manage') @ApiBearerAuth() @ApiTags('Super Admin records')
 export class AdminRecordsController {
   constructor(private readonly db: PrismaService) {}
   @Get('revenue') @ApiOperation({ summary: 'Aggregate verified revenue separately by currency' })
@@ -13,9 +13,8 @@ export class AdminRecordsController {
   }
   @Get('settings') @ApiOperation({ summary: 'Inspect safe, effective runtime policies; excludes all credentials' })
   settings() {
-    return { authentication: 'HTTP-only cookie sessions', registered_browser_limit: null, firebase_push_enabled: process.env.FIREBASE_PUSH_ENABLED === 'true',
+    return { authentication: 'Bearer JWT access tokens with renewable credentials', registered_browser_limit: null, firebase_push_enabled: process.env.FIREBASE_PUSH_ENABLED === 'true',
       access_token_lifetime_minutes: 15, session_lifetime_days: 30,
-      secure_cookies: process.env.COOKIE_SECURE === 'true',
       payment_mode: process.env.CHAPA_MODE ?? 'test',
       audit_access: 'Super Admin; read-only through the API',
       payment_access: 'Server-verified payment or explicit audited administrative grant',

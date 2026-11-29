@@ -10,7 +10,6 @@ export interface CurrentUser {
 }
 export interface AuthRequest extends Request {
   user: CurrentUser;
-  cookies: Record<string, string>;
 }
 export interface UserRecord {
   id: string;

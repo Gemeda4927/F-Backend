@@ -60,7 +60,7 @@ export class AuthService {
       algorithm: 'HS256' as const,
     };
     return {
-      access: jwt.sign({ sid: sessionId }, process.env.JWT_ACCESS_SECRET!, {
+      access: jwt.sign({ sid: sessionId, av: user.auth_version }, process.env.JWT_ACCESS_SECRET!, {
         ...common,
         expiresIn: '15m',
       }),
@@ -95,13 +95,18 @@ export class AuthService {
     const redirectUri = process.env.GOOGLE_REDIRECT_URI;
     if (!clientId || !clientSecret || !redirectUri)
       throw new BadRequestException('Google sign-in is not configured');
-    const state = randomBytes(32).toString('hex');
     const nonce = randomBytes(32).toString('hex');
+    const intent = linkUserId ? 'link' : 'login';
+    const state = jwt.sign(
+      { nonce, intent, linkUserId },
+      process.env.JWT_REFRESH_SECRET!,
+      { issuer: 'freshman', audience: 'freshman-google', expiresIn: '10m' },
+    );
     const client = new OAuth2Client(clientId, clientSecret, redirectUri);
     return {
       state,
       nonce,
-      intent: linkUserId ? 'link' : 'login',
+      intent,
       url: client.generateAuthUrl({
         access_type: 'online',
         prompt: 'select_account',
@@ -144,8 +149,21 @@ export class AuthService {
     agent: string,
     currentUserId?: string,
   ) {
-    if (!code || !state || !expectedState || state !== expectedState || !nonce)
+    let stateClaims: jwt.JwtPayload;
+    try {
+      stateClaims = jwt.verify(state ?? '', process.env.JWT_REFRESH_SECRET!, {
+        algorithms: ['HS256'], issuer: 'freshman', audience: 'freshman-google',
+      }) as jwt.JwtPayload;
+    } catch {
       throw new UnauthorizedException('Invalid Google sign-in state');
+    }
+    const stateNonce = typeof stateClaims.nonce === 'string' ? stateClaims.nonce : undefined;
+    const stateIntent = stateClaims.intent === 'link' ? 'link' : 'login';
+    const stateUserId = typeof stateClaims.linkUserId === 'string' ? stateClaims.linkUserId : undefined;
+    if (!code || !stateNonce) throw new UnauthorizedException('Invalid Google sign-in state');
+    nonce = stateNonce;
+    intent = stateIntent;
+    currentUserId = stateUserId;
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const redirectUri = process.env.GOOGLE_REDIRECT_URI;
@@ -327,6 +345,7 @@ export class AuthService {
   }
   async logout(user: CurrentUser) {
     await this.db.atomic(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { auth_version: { increment: 1 } } });
       await tx.authSession.update({
         where: { id: user.sessionId },
         data: { revoked_at: new Date() },

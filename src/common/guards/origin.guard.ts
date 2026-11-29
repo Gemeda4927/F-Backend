@@ -15,7 +15,7 @@ export class OriginGuard implements CanActivate {
       req.path.endsWith('/payments/webhook')
     )
       return true;
-    // Cookie-authenticated mutations require the configured frontend Origin.
+    // Keep mutation origins restricted even though authentication uses Bearer tokens.
     const allowed = getAllowedFrontendOrigins();
     if (!req.headers.origin || !allowed.includes(req.headers.origin))
       throw new ForbiddenException('Untrusted request origin');

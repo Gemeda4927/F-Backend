@@ -1,11 +1,11 @@
 import { Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions, User } from '../../common/decorators/permissions.js';
 import type { CurrentUser } from '../../common/types.js';
 import { CourseAnalyticsService } from './course-analytics.service.js';
 
 @ApiTags('Course analytics')
-@ApiCookieAuth('access_token')
+@ApiBearerAuth()
 @Controller()
 export class CourseAnalyticsController {
   constructor(private readonly analytics: CourseAnalyticsService) {}
