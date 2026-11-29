@@ -23,6 +23,7 @@ import type {
   CreateLessonDto,
   CurriculumDto,
   LessonDraftDto,
+  TranslationDto,
 } from './studio.dto.js';
 
 export type Issue = {
@@ -95,7 +96,7 @@ export class StudioService {
       const layout = await currentLayout(tx, courseId);
       const chapters = await tx.chapter.findMany({
         where: { course_id: courseId },
-        select: { id: true, title: true },
+        select: { id: true, title: true, description: true, translations: { select: { language: true, status: true, updated_at: true } } },
       });
       const lessons = await tx.lesson.findMany({
         where: { course_id: courseId },
@@ -110,6 +111,7 @@ export class StudioService {
           revision: true,
           storage_path: true,
           _count: { select: { progress: true } },
+          translations: { select: { language: true, status: true, updated_at: true } },
         },
       });
       const byId = new Map(lessons.map((l) => [l.id, l]));
@@ -118,6 +120,7 @@ export class StudioService {
       const outline = layout.map((entry) => ({
         id: entry.chapterId,
         title: titles.get(entry.chapterId) ?? '',
+        translations: chapters.find((c) => c.id === entry.chapterId)?.translations ?? [],
         lessons: entry.lessonIds.map((id) => {
           const l = byId.get(id)!;
           const draft = (l.draft as Partial<LessonFields> | null) ?? null;
@@ -134,6 +137,7 @@ export class StudioService {
             has_file: !!l.storage_path,
             revision: l.revision,
             progress_count: l._count.progress,
+            translations: l.translations,
           };
         }),
       }));
@@ -174,10 +178,11 @@ export class StudioService {
     });
   }
 
-  createChapter(user: CurrentUser, courseId: string, title: string) {
+  createChapter(user: CurrentUser, courseId: string, title: string, description = '') {
     return this.db.atomic(async (tx) => {
       await this.courses.assertOwner(user, courseId, tx);
       const name = title.trim();
+      const summary = description.trim();
       if (await tx.chapter.findFirst({ where: { course_id: courseId, title: name } }))
         throw new ConflictException('A chapter with this name already exists');
       const last = await tx.chapter.findFirst({
@@ -185,10 +190,14 @@ export class StudioService {
         orderBy: { position: 'desc' },
         select: { position: true },
       });
-      return tx.chapter.create({
-        data: { course_id: courseId, title: name, position: (last?.position ?? -1) + 1 },
+      const chapter = await tx.chapter.create({
+        data: { course_id: courseId, title: name, description: summary, position: (last?.position ?? -1) + 1 },
         select: { id: true, title: true },
       });
+      await tx.chapterTranslation.create({
+        data: { chapter_id: chapter.id, language: 'EN', title: name, description: summary, status: 'PUBLISHED', editor_id: user.id },
+      });
+      return chapter;
     });
   }
 
@@ -235,6 +244,34 @@ export class StudioService {
     });
   }
 
+  chapterTranslations(user: CurrentUser, id: string) {
+    return this.db.atomic(async (tx) => {
+      await this.chapterFor(user, id, tx);
+      return tx.chapterTranslation.findMany({
+        where: { chapter_id: id },
+        orderBy: { language: 'asc' },
+      });
+    });
+  }
+
+  saveChapterTranslation(user: CurrentUser, id: string, dto: TranslationDto) {
+    return this.db.atomic(async (tx) => {
+      const { chapter } = await this.chapterFor(user, id, tx);
+      const title = dto.title.trim();
+      const description = dto.description?.trim() ?? '';
+      const translation = await tx.chapterTranslation.upsert({
+        where: { chapter_id_language: { chapter_id: id, language: dto.language } },
+        create: { chapter_id: id, language: dto.language, title, description, status: dto.status ?? 'DRAFT', editor_id: user.id },
+        update: { title, description, ...(dto.status ? { status: dto.status } : {}), editor_id: user.id },
+      });
+      if (dto.language === 'EN') {
+        await tx.chapter.update({ where: { id }, data: { title, description } });
+        await tx.lesson.updateMany({ where: { chapter_id: id }, data: { chapter: title } });
+      }
+      return { ...translation, legacy_title: chapter.title };
+    });
+  }
+
   // ---------- Lessons ----------
 
   async lesson(user: CurrentUser, id: string) {
@@ -242,6 +279,57 @@ export class StudioService {
     const view = effectiveLesson(asFields(lesson));
     const { storage_path, draft, ...rest } = view;
     return { ...rest, has_file: !!storage_path, has_draft: !!draft };
+  }
+
+  lessonTranslations(user: CurrentUser, id: string) {
+    return this.db.atomic(async (tx) => {
+      await this.lessonFor(user, id, tx);
+      return tx.lessonTranslation.findMany({
+        where: { lesson_id: id },
+        orderBy: { language: 'asc' },
+      });
+    });
+  }
+
+  saveLessonTranslation(user: CurrentUser, id: string, dto: TranslationDto) {
+    return this.db.atomic(async (tx) => {
+      const { lesson } = await this.lessonFor(user, id, tx);
+      const title = dto.title.trim();
+      const description = dto.description?.trim() ?? '';
+      const content = dto.content ?? '';
+      const translation = await tx.lessonTranslation.upsert({
+        where: { lesson_id_language: { lesson_id: id, language: dto.language } },
+        create: {
+          lesson_id: id,
+          language: dto.language,
+          title,
+          description,
+          content,
+          quiz: dto.quiz === undefined ? undefined : (dto.quiz as Prisma.InputJsonValue),
+          status: dto.status ?? 'DRAFT',
+          editor_id: user.id,
+        },
+        update: {
+          title,
+          description,
+          content,
+          ...(dto.quiz === undefined ? {} : { quiz: dto.quiz as Prisma.InputJsonValue }),
+          ...(dto.status ? { status: dto.status } : {}),
+          editor_id: user.id,
+        },
+      });
+      if (dto.language === 'EN') {
+        await tx.lesson.update({
+          where: { id },
+          data: {
+            title,
+            content,
+            ...(dto.quiz === undefined ? {} : { quiz: dto.quiz as Prisma.InputJsonValue }),
+          },
+        });
+      }
+      return { ...translation, legacy_title: lesson.title };
+    });
   }
 
   createLesson(user: CurrentUser, courseId: string, dto: CreateLessonDto) {

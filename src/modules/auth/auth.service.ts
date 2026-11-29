@@ -21,6 +21,7 @@ const publicUser = (u: DbUser) => ({
   email: u.email,
   name: u.name,
   role: u.role,
+  preferred_language: u.preferred_language,
 });
 @Injectable()
 export class AuthService {
@@ -450,12 +451,12 @@ export class AuthService {
       throw new BadRequestException('Invalid or expired recovery link');
     return { valid: true };
   }
-  profile(user: CurrentUser, name: string) {
+  profile(user: CurrentUser, name: string, preferredLanguage?: 'EN' | 'OM' | 'AM') {
     return this.db.atomic(async (tx) => {
       const result = await tx.user.update({
         where: { id: user.id },
-        data: { name: name.trim() },
-        select: { id: true, email: true, name: true, role: true },
+        data: { name: name.trim(), ...(preferredLanguage ? { preferred_language: preferredLanguage } : {}) },
+        select: { id: true, email: true, name: true, role: true, preferred_language: true },
       });
       await audit(tx, {
         actor: user,

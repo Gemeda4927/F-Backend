@@ -1,6 +1,8 @@
 import {
   IsEmail,
   IsString,
+  IsIn,
+  IsOptional,
   MinLength,
   MaxLength,
 } from 'class-validator';
@@ -27,4 +29,5 @@ export class ValidateResetDto {
 }
 export class ProfileDto {
   @IsString() @MinLength(2) @MaxLength(100) name!: string;
+  @IsOptional() @IsIn(['EN', 'OM', 'AM']) preferred_language?: 'EN' | 'OM' | 'AM';
 }

@@ -49,6 +49,7 @@ export class AuthGuard implements CanActivate {
         name: user.name,
         email: user.email,
         role: user.roleDefinition.name as Role,
+        preferred_language: user.preferred_language,
         sessionId: String(payload.sid ?? ''),
       };
     } catch {

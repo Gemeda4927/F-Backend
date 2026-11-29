@@ -18,6 +18,7 @@ import {
 } from '../../common/cloudinary.js';
 import type { CourseDto } from './courses.dto.js';
 import { notifyCourse } from '../notifications/notifications.js';
+import { contentLanguage, translated } from '../../common/content-language.js';
 @Injectable()
 export class CoursesService {
   constructor(private readonly db: PrismaService) {}
@@ -107,9 +108,10 @@ export class CoursesService {
       thumbnail_url: thumbnail?.secure_url ?? null,
     };
   }
-  async learningDetails(user: CurrentUser, id: string) {
+  async learningDetails(user: CurrentUser, id: string, language?: string) {
     if (!(await this.canAccess(user, id)))
       throw new ForbiddenException('Course access required');
+    const requestedLanguage = contentLanguage(language ?? 'EN');
     const row = await this.db.course.findUniqueOrThrow({
       where: { id },
       include: {
@@ -125,14 +127,41 @@ export class CoursesService {
             kind: true,
             practice: true,
             preview: true,
+            chapterRef: {
+              select: {
+                title: true,
+                translations: {
+                  where: { status: 'PUBLISHED' },
+                  select: { language: true, title: true },
+                },
+              },
+            },
+            translations: {
+              where: { status: 'PUBLISHED' },
+              select: { language: true, title: true },
+            },
           },
           orderBy: { position: 'asc' },
         },
       },
     });
     const { instructor, thumbnail, ...course } = row;
+    const localizedLessons = course.lessons.map((lesson) => {
+      const lessonTranslation = translated(lesson.translations, requestedLanguage);
+      const chapterTranslation = translated(lesson.chapterRef?.translations ?? [], requestedLanguage);
+      const { translations: _translations, chapterRef, ...base } = lesson;
+      return {
+        ...base,
+        title: lessonTranslation?.title ?? lesson.title,
+        chapter: chapterTranslation?.title ?? chapterRef?.title ?? lesson.chapter,
+        translation_fallback: lessonTranslation?.language !== requestedLanguage,
+      };
+    });
     return {
       ...course,
+      lessons: localizedLessons,
+      content_language: requestedLanguage,
+      translation_fallback: localizedLessons.some((lesson) => lesson.translation_fallback),
       instructor_name: instructor.name,
       has_thumbnail: !!thumbnail,
       thumbnail_url: thumbnail?.secure_url ?? null,

@@ -13,6 +13,7 @@ import type { LessonDto, QuestionDto } from './lessons.dto.js';
 import { notifyCourse } from '../notifications/notifications.js';
 import { audit } from '../audit/audit.js';
 import { ensureChapter } from '../studio/curriculum.js';
+import { contentLanguage, translated } from '../../common/content-language.js';
 
 const day = () => new Date().toISOString().slice(0, 10);
 @Injectable()
@@ -21,7 +22,8 @@ export class LessonsService {
     private readonly db: PrismaService,
     private readonly courses: CoursesService,
   ) {}
-  async authorized(user: CurrentUser | undefined, id: string) {
+  async authorized(user: CurrentUser | undefined, id: string, language?: string) {
+    const requestedLanguage = contentLanguage(language);
     const lesson = await this.db.lesson.findUnique({
       where: { id },
       include: {
@@ -32,6 +34,10 @@ export class LessonsService {
             visibility: true,
             instructor_id: true,
           },
+        },
+        translations: {
+          where: { status: 'PUBLISHED' },
+          select: { language: true, title: true, description: true, content: true, quiz: true },
         },
       },
     });
@@ -59,8 +65,18 @@ export class LessonsService {
       throw new ForbiddenException(
         'Purchase this course to access this lesson',
       );
-    const { course, ...safe } = lesson;
-    return { ...safe, published: course.published };
+    const { course, translations, ...safe } = lesson;
+    const selected = translated(translations, requestedLanguage);
+    return {
+      ...safe,
+      title: selected?.title ?? lesson.title,
+      description: selected?.description ?? '',
+      content: selected?.content ?? lesson.content,
+      quiz: selected?.quiz ?? lesson.quiz,
+      content_language: selected?.language ?? 'EN',
+      translation_fallback: selected?.language !== requestedLanguage,
+      published: course.published,
+    };
   }
   private safe(lesson: Awaited<ReturnType<LessonsService['authorized']>>) {
     const {
@@ -70,6 +86,7 @@ export class LessonsService {
       draft: _draft,
       revision: _revision,
       chapter_id: _chapterId,
+      content_language: _contentLanguage,
       published_at: _publishedAt,
       ...safe
     } = lesson;
@@ -83,11 +100,11 @@ export class LessonsService {
         })) ?? [],
     };
   }
-  async detail(user: CurrentUser, id: string) {
-    return this.safe(await this.authorized(user, id));
+  async detail(user: CurrentUser, id: string, language?: string) {
+    return this.safe(await this.authorized(user, id, language));
   }
-  async preview(id: string) {
-    return this.safe(await this.authorized(undefined, id));
+  async preview(id: string, language?: string) {
+    return this.safe(await this.authorized(undefined, id, language));
   }
   async save(user: CurrentUser, courseId: string, dto: LessonDto, id?: string) {
     await this.courses.assertOwner(user, courseId);

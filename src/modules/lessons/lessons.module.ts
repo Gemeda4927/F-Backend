@@ -9,6 +9,7 @@ import {
   Module,
   Param,
   ParseUUIDPipe,
+  Query,
   Post,
   Patch,
   Res,
@@ -77,8 +78,9 @@ class LessonsController {
   ) {}
   @Public() @Get(':id/preview') preview(
     @Param('id', ParseUUIDPipe) id: string,
+    @Query('language') language?: string,
   ) {
-    return this.service.preview(id);
+    return this.service.preview(id, language);
   }
   @Permissions('courses:write')
   @Get('course/:id/manage')
@@ -136,8 +138,9 @@ class LessonsController {
   @Get(':id') detail(
     @User() u: CurrentUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Query('language') language?: string,
   ) {
-    return this.service.detail(u, id);
+    return this.service.detail(u, id, language);
   }
   @Permissions('courses:write') @Post('course/:id') create(
     @User() u: CurrentUser,

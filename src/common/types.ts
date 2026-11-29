@@ -6,6 +6,7 @@ export interface CurrentUser {
   email: string;
   name: string;
   role: Role;
+  preferred_language?: 'EN' | 'OM' | 'AM';
   sessionId: string;
 }
 export interface AuthRequest extends Request {

@@ -103,10 +103,10 @@ export class AuthController {
     return { message: 'Signed out' };
   }
   @Get('me') me(@User() user: CurrentUser) {
-    return { id: user.id, email: user.email, name: user.name, role: user.role };
+    return { id: user.id, email: user.email, name: user.name, role: user.role, preferred_language: user.preferred_language ?? 'EN' };
   }
   @Post('profile') profile(@User() user: CurrentUser, @Body() dto: ProfileDto) {
-    return this.service.profile(user, dto.name);
+    return this.service.profile(user, dto.name, dto.preferred_language);
   }
   @Public()
   @Post('forgot-password')

@@ -17,6 +17,16 @@ import {
 
 export class ChapterDto {
   @IsString() @MinLength(2) @MaxLength(120) title!: string;
+  @IsOptional() @IsString() @MaxLength(2000) description?: string;
+}
+
+export class TranslationDto {
+  @IsIn(['EN', 'OM', 'AM']) language!: 'EN' | 'OM' | 'AM';
+  @IsString() @MinLength(2) @MaxLength(160) title!: string;
+  @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @IsOptional() @IsString() @MaxLength(100000) content?: string;
+  @IsOptional() @IsIn(['DRAFT', 'PUBLISHED']) status?: 'DRAFT' | 'PUBLISHED';
+  @IsOptional() quiz?: unknown;
 }
 
 export class LayoutChapterDto {

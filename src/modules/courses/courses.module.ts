@@ -148,8 +148,9 @@ class CoursesController {
   @Get(':id/learning') learning(
     @User() u: CurrentUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Query('language') language?: string,
   ) {
-    return this.service.learningDetails(u, id);
+    return this.service.learningDetails(u, id, language);
   }
   @Public() @Get(':id/thumbnail') async publicThumbnail(
     @Param('id', ParseUUIDPipe) id: string,

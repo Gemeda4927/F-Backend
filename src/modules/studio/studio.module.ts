@@ -20,6 +20,7 @@ import {
   LessonDraftDto,
   PublishChangesDto,
   PublishCourseDto,
+  TranslationDto,
 } from './studio.dto.js';
 import { StudioService } from './studio.service.js';
 
@@ -47,7 +48,7 @@ class StudioController {
     @Param('courseId', ParseUUIDPipe) courseId: string,
     @Body() dto: ChapterDto,
   ) {
-    return this.studio.createChapter(u, courseId, dto.title);
+    return this.studio.createChapter(u, courseId, dto.title, dto.description);
   }
   @Patch('chapters/:id') renameChapter(
     @User() u: CurrentUser,
@@ -61,6 +62,19 @@ class StudioController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.studio.deleteChapter(u, id);
+  }
+  @Get('chapters/:id/translations') chapterTranslations(
+    @User() u: CurrentUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.studio.chapterTranslations(u, id);
+  }
+  @Put('chapters/:id/translations') saveChapterTranslation(
+    @User() u: CurrentUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TranslationDto,
+  ) {
+    return this.studio.saveChapterTranslation(u, id, dto);
   }
 
   @Post('courses/:courseId/lessons') createLesson(
@@ -100,6 +114,19 @@ class StudioController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.studio.deleteLesson(u, id);
+  }
+  @Get('lessons/:id/translations') lessonTranslations(
+    @User() u: CurrentUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.studio.lessonTranslations(u, id);
+  }
+  @Put('lessons/:id/translations') saveLessonTranslation(
+    @User() u: CurrentUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TranslationDto,
+  ) {
+    return this.studio.saveLessonTranslation(u, id, dto);
   }
 
   @Get('courses/:courseId/readiness') readiness(

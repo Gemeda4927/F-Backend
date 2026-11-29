@@ -33,6 +33,12 @@ enum LessonStatus {
   PUBLISHED
 }
 
+enum ContentLanguage {
+  EN
+  OM
+  AM
+}
+
 enum CourseVisibility {
   PUBLIC
   PRIVATE
@@ -59,6 +65,7 @@ model User {
   phone                   String?
   last_login_at           DateTime?                  @db.Timestamptz(6)
   auth_version            Int                        @default(0)
+  preferred_language      ContentLanguage            @default(EN)
   created_at              DateTime                   @default(now()) @db.Timestamptz(6)
   sessions                AuthSession[]
   providerAccounts        AuthProviderAccount[]
@@ -75,6 +82,8 @@ model User {
   verifiedContributions   Contribution[]             @relation("ContributionVerifier")
   contributionVotes       ContributionVote[]
   creditEvents            ContributionCreditEvent[]
+  chapterTranslationsEdited ChapterTranslation[]     @relation("ChapterTranslationEditor")
+  lessonTranslationsEdited  LessonTranslation[]      @relation("LessonTranslationEditor")
   notifications           Notification[]
   assessmentAttempts      AssessmentAttempt[]
   assessmentFiles         AssessmentFile[]
@@ -632,10 +641,49 @@ model Lesson {
   progress        LearningProgress[]
   images          LessonImage[]
   sectionProgress LessonSectionProgress[]
+  translations    LessonTranslation[]
 
   @@unique([course_id, position], map: "lessons_course_id_position_key")
   @@index([chapter_id])
   @@map("lessons")
+}
+
+model ChapterTranslation {
+  id          String          @id @default(uuid()) @db.Uuid
+  chapter_id  String          @db.Uuid
+  language    ContentLanguage
+  title       String
+  description String          @default("")
+  status      LessonStatus    @default(DRAFT)
+  editor_id   String?         @db.Uuid
+  created_at  DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime        @updatedAt @db.Timestamptz(6)
+  chapter     Chapter         @relation(fields: [chapter_id], references: [id], onDelete: Cascade)
+  editor      User?           @relation("ChapterTranslationEditor", fields: [editor_id], references: [id], onDelete: SetNull)
+
+  @@unique([chapter_id, language])
+  @@index([language, status])
+  @@map("chapter_translations")
+}
+
+model LessonTranslation {
+  id          String          @id @default(uuid()) @db.Uuid
+  lesson_id   String          @db.Uuid
+  language    ContentLanguage
+  title       String
+  description String          @default("")
+  content     String          @default("")
+  quiz        Json?
+  status      LessonStatus    @default(DRAFT)
+  editor_id   String?         @db.Uuid
+  created_at  DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime        @updatedAt @db.Timestamptz(6)
+  lesson      Lesson          @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  editor      User?           @relation("LessonTranslationEditor", fields: [editor_id], references: [id], onDelete: SetNull)
+
+  @@unique([lesson_id, language])
+  @@index([language, status])
+  @@map("lesson_translations")
 }
 
 model LessonImage {
@@ -677,10 +725,12 @@ model Chapter {
   id         String   @id @default(uuid()) @db.Uuid
   course_id  String   @db.Uuid
   title      String
+  description String  @default("")
   position   Int
   created_at DateTime @default(now()) @db.Timestamptz(6)
   course     Course   @relation(fields: [course_id], references: [id], onDelete: Restrict)
   lessons    Lesson[]
+  translations ChapterTranslation[]
 
   @@unique([course_id, position])
   @@map("chapters")
